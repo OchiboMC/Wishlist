@@ -4,6 +4,8 @@ import net.ochibo.wishlist.core.model.RecipeKey;
 import net.ochibo.wishlist.core.model.ResolvedRecipe;
 import net.ochibo.wishlist.core.model.ResourceIdentity;
 import net.ochibo.wishlist.core.recipe.RecipeResolver;
+import net.ochibo.wishlist.core.recipe.RecipeOutputIndex;
+import net.minecraft.world.item.Item;
 import net.ochibo.wishlist.internal.recipe.ClientRecipeExpansion;
 import net.ochibo.wishlist.internal.recipe.ExpansionGraphAdapter;
 import net.ochibo.wishlist.internal.recipe.NativeRecipeInterpreter;
@@ -32,6 +34,7 @@ import static net.ochibo.wishlist.core.utils.StackResolver.stack;
 public final class MinecraftRecipeResolver implements RecipeResolver {
     private final RecipeManager manager;
     private final RegistryAccess registryAccess;
+    private RecipeOutputIndex<Recipe<?>, Item> outputIndex;
     private final RecipeExpansionEngine semanticEngine;
     private final NativeRecipeInterpreter nativeInterpreter = new NativeRecipeInterpreter();
     private final net.ochibo.wishlist.internal.recipe.BrewingRecipeResolver brewing = new net.ochibo.wishlist.internal.recipe.BrewingRecipeResolver();
@@ -69,12 +72,32 @@ public final class MinecraftRecipeResolver implements RecipeResolver {
         return !findForOutput(itemId, true).isEmpty();
     }
 
+    // Special recipes and registered handlers can produce a target other than
+    // their preview stack. Keep those on the dynamic path.
+    private Item fixedOutput(Recipe<?> recipe) {
+        Class<?> type = recipe.getClass();
+        if (semanticEngine.hasHandler(type)
+                || type != net.minecraft.world.item.crafting.ShapedRecipe.class
+                && type != net.minecraft.world.item.crafting.ShapelessRecipe.class
+                && type != net.minecraft.world.item.crafting.SmeltingRecipe.class
+                && type != net.minecraft.world.item.crafting.BlastingRecipe.class
+                && type != net.minecraft.world.item.crafting.SmokingRecipe.class
+                && type != net.minecraft.world.item.crafting.CampfireCookingRecipe.class
+                && type != net.minecraft.world.item.crafting.StonecutterRecipe.class) return null;
+        ItemStack output = recipe.getResultItem(registryAccess);
+        return output.isEmpty() ? null : output.getItem();
+    }
+
     private List<ResolvedRecipe> findForOutput(String itemId, boolean firstOnly) {
         ItemStack target = stack(itemId);
         if (target.isEmpty()) return List.of();
         List<ResolvedRecipe> result = new ArrayList<>(brewing.findForOutput(itemId));
         if (firstOnly && !result.isEmpty()) return List.copyOf(result);
-        for (Recipe<?> recipe : manager.getRecipes().stream().sorted(java.util.Comparator.comparing(r -> r.getId().toString())).toList()) {
+        if (outputIndex == null) {
+            outputIndex = new RecipeOutputIndex<>(manager.getRecipes(), r -> r.getId().toString(),
+                    r -> fixedOutput(r));
+        }
+        for (Recipe<?> recipe : outputIndex.candidates(target.getItem())) {
             RecipeExpansionRequest<?> request = request(recipe, target);
             RecipeExpansionDecision semantic = semanticEngine.expand(request);
             if (semantic.kind() != RecipeExpansionDecision.Kind.DECLINE) {

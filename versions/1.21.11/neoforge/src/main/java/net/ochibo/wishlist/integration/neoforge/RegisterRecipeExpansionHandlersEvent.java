@@ -1,0 +1,27 @@
+package net.ochibo.wishlist.integration.neoforge;
+
+import net.ochibo.wishlist.internal.recipe.HandlerTable;
+import net.ochibo.wishlist.spi.recipe.RecipeExpansionHandler;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.crafting.Recipe;
+import net.neoforged.bus.api.Event;
+
+/**
+ * One-shot, non-cancellable event posted on NeoForge.EVENT_BUS at the first
+ * client tick, after NeoForge has started the game bus.
+ * Register handlers synchronously during delivery. Retaining this event does not permit later registration.
+ */
+public final class RegisterRecipeExpansionHandlersEvent extends Event {
+    private final HandlerTable.Builder registrations = new HandlerTable.Builder();
+
+    /** Registers one typed semantic handler. IDs must be unique across all mods. */
+    public <R extends Recipe<?>> void register(Identifier id, Class<R> recipeClass,
+                                               RecipeExpansionHandler<R> handler) {
+        registrations.register(id, recipeClass, handler);
+    }
+
+    /** Internal lifecycle operation, excluded from the supported external registration API. */
+    public HandlerTable freeze() {
+        return registrations.freeze();
+    }
+}

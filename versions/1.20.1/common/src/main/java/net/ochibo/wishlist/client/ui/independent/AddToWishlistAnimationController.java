@@ -1,81 +1,114 @@
 package net.ochibo.wishlist.client.ui.independent;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.ochibo.wishlist.client.WishlistContainerButton;
+import net.ochibo.wishlist.client.ui.UISounds;
 import net.ochibo.wishlist.client.ui.UiText;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Item icons flying into the visible Wishlist button after successful additions. */
+/** Item icons and elapsed ages for custom drawing after successful additions. */
 public final class AddToWishlistAnimationController {
     private static final int MAX_FLIGHTS = 32;
-    private record AnimationStack(ItemStack stack, ItemFlightMotion motion) {}
+    private static final long MAX_AGE_MS = AddToWishlistMotion.DURATION_MS;
+
+    static final class AnimationStack {
+        final ItemStack stack;
+        final float[] motion = new float[5];
+        long age;
+
+        AnimationStack(ItemStack stack) {
+            this.stack = stack;
+        }
+
+        void advance(long elapsedMillis) {
+            age += Math.min(Math.max(0, elapsedMillis), MAX_AGE_MS - age);
+        }
+
+        boolean expired() {
+            return age >= MAX_AGE_MS;
+        }
+    }
+
     private static final List<AnimationStack> animationStacks = new ArrayList<>();
     private static final AddToWishlistAnimationIUI UI = new AddToWishlistAnimationIUI();
+    private static long lastUpdatedAt;
 
     private AddToWishlistAnimationController() {}
 
-    /** Called only after an item/recipe has actually been added to a Wishlist. */
     public static void onItemAdded(String itemId) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return;
         var window = mc.getWindow();
         if (window.getScreenWidth() <= 0 || window.getScreenHeight() <= 0) return;
-        int x = (int) (mc.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth());
-        int y = (int) (mc.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight());
-        addStack(UiText.itemStack(itemId), x, y);
+        addStack(UiText.itemStack(itemId));
+        UISounds.playPop();
     }
 
-    /** Queue a copied icon at the supplied center point in GUI coordinates, on the client thread. */
-    public static void addStack(ItemStack stack, int x, int y) {
+    public static void addStack(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
-        Minecraft mc = Minecraft.getInstance();
-        var window = mc.getWindow();
+        advanceAnimations(Util.getMillis());
         ItemStack icon = stack.copy();
         icon.setCount(1);
         if (animationStacks.size() >= MAX_FLIGHTS) animationStacks.remove(0);
-        animationStacks.add(new AnimationStack(icon, new ItemFlightMotion(x, y,
-                window.getGuiScaledWidth(), window.getGuiScaledHeight(), Util.getMillis())));
+        animationStacks.add(new AnimationStack(icon));
         IndependentUIManager.getInstance().register(UI);
         UI.show();
     }
 
     public static void clear() {
         animationStacks.clear();
+        lastUpdatedAt = 0;
         UI.hide();
     }
 
+    private static void advanceAnimations(long now) {
+        long elapsed = Math.max(0, now - lastUpdatedAt);
+        for (AnimationStack stack : animationStacks) stack.advance(elapsed);
+        lastUpdatedAt = now;
+    }
+
     public static final class AddToWishlistAnimationIUI extends IndependentUI {
-        private AddToWishlistAnimationIUI() { hide(); }
+        private AddToWishlistAnimationIUI() {
+            hide();
+        }
 
         @Override
         protected void render(GuiGraphics graphics, Screen currentScreen, int mouseX, int mouseY, float partialTick) {
-            long now = Util.getMillis();
-            var position = WishlistContainerButton.getPosition(currentScreen);
-            var window = Minecraft.getInstance().getWindow();
-            for (AnimationStack flight : List.copyOf(animationStacks)) {
-                if (flight.motion.expired(now)) {
-                    animationStacks.remove(flight);
-                    continue;
-                }
-                if (position == null) continue;
-                var frame = flight.motion.sample(now, window.getGuiScaledWidth(), window.getGuiScaledHeight(),
-                        position.x() + position.width() / 2.0, position.y() + position.height() / 2.0);
-                graphics.pose().pushPose();
-                try {
-                    graphics.pose().translate(frame.x(), frame.y(), 100);
-                    graphics.pose().scale((float) frame.scale(), (float) frame.scale(), (float) frame.scale());
-                    graphics.renderItem(flight.stack, -8, -8);
-                } finally {
-                    graphics.pose().popPose();
-                }
+            advanceAnimations(Util.getMillis());
+
+            animationStacks.removeIf(AnimationStack::expired);
+
+            for (int i = 0; i < animationStacks.size(); i++) {
+                final AnimationStack flight = animationStacks.get(i);
+                renderStack(graphics, currentScreen, flight, i);
             }
+
             if (animationStacks.isEmpty()) hide();
+        }
+
+        private void renderStack(GuiGraphics graphics, Screen currentScreen, AnimationStack flight, int index) {
+            var position = WishlistContainerButton.getPosition(currentScreen);
+            if (position == null) return;
+
+            AddToWishlistMotion.sample(flight.age, flight.motion);
+            float[] a = flight.motion;
+            float centerX = position.x() + position.width() * 0.5f + a[0];
+            float centerY = position.y() + position.height() * 0.5f + a[1];
+
+            graphics.pose().pushPose();
+            graphics.pose().translate(centerX, centerY, 200.0f + index * 64);
+            graphics.pose().mulPose(Axis.ZP.rotationDegrees(a[3]));
+            graphics.pose().scale(a[2], a[2], 1.0f);
+            graphics.renderItem(flight.stack, -8, -8);
+            graphics.pose().popPose();
         }
     }
 }

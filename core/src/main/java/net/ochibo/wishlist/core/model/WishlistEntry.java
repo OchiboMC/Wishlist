@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import net.ochibo.wishlist.core.recipe.RecipeResolver;
 import java.util.UUID;
 
 public final class WishlistEntry {
@@ -62,6 +64,26 @@ public final class WishlistEntry {
     public long requestedCount() { return requestedCount; }
     public RecipeKey rootRecipe() { return rootRecipe; }
     public boolean itemOnly() { return ITEM_ONLY_RECIPE.equals(rootRecipe); }
+    public Optional<ResolvedRecipe> resolve(RecipeResolver resolver) {
+        if (itemOnly()) return Optional.empty();
+        String id = rootRecipe.id();
+        if (!id.startsWith(ResolvedRecipe.DISPLAY_PREFIX)) {
+            return resolver.findByKey(rootRecipe, outputItemId)
+                    .filter(recipe -> ResourceIdentity.matches(outputItemId, recipe.outputItemId()));
+        }
+        int start = ResolvedRecipe.DISPLAY_PREFIX.length();
+        int end = id.indexOf('/', start);
+        if (end <= start) return Optional.empty();
+        try {
+            long outputCount = Long.parseLong(id.substring(start, end));
+            if (outputCount <= 0) return Optional.empty();
+            return Optional.of(ResolvedRecipe.supported(rootRecipe, outputItemId, outputCount,
+                    children.stream().map(RecipeNode::ingredient).toList()));
+        } catch (NumberFormatException invalid) {
+            return Optional.empty();
+        }
+    }
+
     public void selectRootRecipe(ResolvedRecipe recipe) {
         if (!itemOnly()) throw new IllegalStateException("root already has a recipe");
         if (!recipe.supported() || !ResourceIdentity.matches(outputItemId, recipe.outputItemId()))
@@ -82,12 +104,19 @@ public final class WishlistEntry {
     public void addRequestedCount(long delta) {
         if (delta <= 0) throw new IllegalArgumentException("delta must be positive");
         requestedCount = Math.addExact(requestedCount, delta);
+        completed = false;
     }
 
     public void setRequestedCount(long value) {
         if (value < 0) throw new IllegalArgumentException("requestedCount must be nonnegative");
-        requestedCount = value;
-        craftedCount = Math.min(craftedCount, requestedCount);
-        if (craftedCount == requestedCount) completed = true;
+        setProgress(value, craftedCount);
+    }
+
+    public void setProgress(long requested, long crafted) {
+        if (requested < 0) throw new IllegalArgumentException("requestedCount must be nonnegative");
+        boolean keepManualCheck = completed && requested == requestedCount && crafted == craftedCount;
+        requestedCount = requested;
+        craftedCount = Math.min(requested, Math.max(0, crafted));
+        completed = keepManualCheck || craftedCount == requestedCount;
     }
 }

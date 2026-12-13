@@ -46,6 +46,8 @@ public record ResourceIdentity(String kind, String registryId, String tag) {
 
     /** Untagged requirements accept any tag; tagged requirements require exact identity. */
     public static boolean matches(String requirement, String available) {
+        if (requirement.indexOf('|') < 0 && available.indexOf('|') < 0)
+            return requirement.equals(available);
         ResourceIdentity wanted = parse(requirement);
         ResourceIdentity owned = parse(available);
         return wanted.kind.equals(owned.kind) && wanted.registryId.equals(owned.registryId)

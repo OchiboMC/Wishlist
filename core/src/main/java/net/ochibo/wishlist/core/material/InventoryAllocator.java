@@ -50,7 +50,7 @@ public final class InventoryAllocator {
                 }
             }
             for (int item : matching) {
-                Dinic.Edge edge = dinic.addEdge(itemStart + item, rn, Long.MAX_VALUE / 4);
+                Dinic.Edge edge = dinic.addEdge(itemStart + item, rn, req.required());
                 itemEdges.computeIfAbsent(items.get(item), k -> new ArrayList<>()).add(edge);
             }
             sinkEdges.add(dinic.addEdge(rn, sink, req.required()));

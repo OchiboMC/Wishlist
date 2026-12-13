@@ -9,7 +9,7 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.ochibo.wishlist.client.ui.WishlistScreen;
-import net.ochibo.wishlist.client.ui.UiClickSound;
+import net.ochibo.wishlist.client.ui.UISounds;
 import java.util.List;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
@@ -69,7 +69,7 @@ public final class WishlistContainerButton {
         var pos = getPosition(screen);
         if (pos == null || !inside(pos, event.getMouseX(), event.getMouseY())) return;
         event.setCanceled(true);
-        UiClickSound.play();
+        UISounds.playClick();
         Minecraft.getInstance().setScreen(new WishlistScreen(screen));
     }
 }

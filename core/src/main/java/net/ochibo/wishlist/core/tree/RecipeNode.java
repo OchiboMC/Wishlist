@@ -55,13 +55,21 @@ public final class RecipeNode {
     }
 
     public void applyExpansion(ResolvedRecipe recipe) {
-        selectedRecipe = recipe.key();
-        children.clear();
-        for (IngredientChoice ingredient : recipe.ingredients()) {
-            children.add(new RecipeNode(ingredient));
+        if (!recipe.key().equals(selectedRecipe) || !sameIngredients(recipe)) {
+            children.clear();
+            for (IngredientChoice ingredient : recipe.ingredients()) children.add(new RecipeNode(ingredient));
         }
+        selectedRecipe = recipe.key();
         expanded = true;
         terminalReason = TerminalReason.NONE;
+    }
+
+    private boolean sameIngredients(ResolvedRecipe recipe) {
+        if (children.size() != recipe.ingredients().size()) return false;
+        for (int i = 0; i < children.size(); ++i) {
+            if (!children.get(i).ingredient().equals(recipe.ingredients().get(i))) return false;
+        }
+        return true;
     }
 
     public void selectRecipe(RecipeKey recipeKey) {
@@ -73,7 +81,20 @@ public final class RecipeNode {
         if (ingredient.candidates().stream().noneMatch(candidate -> ResourceIdentity.matches(candidate, itemId))) {
             throw new IllegalArgumentException("candidate is not accepted by this ingredient node: " + itemId);
         }
+        if (selectedCandidateItemId != null && !selectedCandidateItemId.equals(itemId)) {
+            // The old recipe and progress describe a different material.
+            selectedRecipe = null;
+            craftedCount = 0;
+            children.clear();
+            collapse();
+        }
         selectedCandidateItemId = itemId;
+    }
+
+    /** A reloaded recipe may reuse an ID for another valid alternative. */
+    public boolean acceptsSavedOutput(String output) {
+        if (selectedCandidateItemId != null) return ResourceIdentity.matches(selectedCandidateItemId, output);
+        return ingredient.candidates().stream().anyMatch(candidate -> ResourceIdentity.matches(candidate, output));
     }
 
     public void collapse() {

@@ -7,7 +7,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraftforge.eventbus.api.Event;
 
 /**
- * One-shot, non-cancellable client setup event posted on MinecraftForge.EVENT_BUS.
+ * One-shot, non-cancellable client event at the first running START tick posted on MinecraftForge.EVENT_BUS.
  * Register handlers synchronously during delivery. Retaining this event does not permit later registration.
  */
 public final class RegisterRecipeExpansionHandlersEvent extends Event {

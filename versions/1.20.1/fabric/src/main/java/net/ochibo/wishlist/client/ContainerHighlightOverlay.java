@@ -98,7 +98,7 @@ public final class ContainerHighlightOverlay {
         graphics.pose().translate(0, 0, 350);
         graphics.fill(slot.x - 1, slot.y - 1, slot.x + 17, slot.y + 17,
                 status == ContainerHighlightPlan.Status.ENOUGH ? enoughPulse : shortPulse);
-        graphics.drawString(mc.font, status == ContainerHighlightPlan.Status.ENOUGH ? "✓" : "!",
+        if (status == ContainerHighlightPlan.Status.SHORT) graphics.drawString(mc.font, "!",
                 slot.x + 1, slot.y + 1, 0xFFFFFFFF, true);
         graphics.pose().popPose();
     }

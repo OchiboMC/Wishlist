@@ -23,7 +23,7 @@ public final class ExpandAllSession {
     private final Wishlist wishlist;
     private final RecipeResolver resolver;
     private final Set<String> ingredients;
-    private final RecipeTreeService tree = new RecipeTreeService();
+    private final RecipeTreeService tree = new RecipeTreeService(10_000);
     private final Map<RecipeNode, PendingSelection> pending = new IdentityHashMap<>();
     private final Map<WishlistEntry, RecipeNode> rootNodes = new IdentityHashMap<>();
     private final Map<RecipeNode, WishlistEntry> rootEntries = new IdentityHashMap<>();
@@ -57,7 +57,7 @@ public final class ExpandAllSession {
                 if (chosen == null || !chosen.supported()) continue;
                 entry.selectRootRecipe(chosen);
             }
-            ResolvedRecipe root = resolver.findByKey(entry.rootRecipe(), entry.outputItemId()).orElse(null);
+            ResolvedRecipe root = entry.resolve(resolver).orElse(null);
             if (root == null) continue;
             List<RecipeKey> ancestors = List.of(root.key());
             for (RecipeNode node : entry.children()) expandRecursively(node, ancestors);
@@ -82,6 +82,7 @@ public final class ExpandAllSession {
     }
 
     private boolean isIngredientsStop(RecipeNode node) {
+        if (node.selectedCandidateItemId() != null) return ingredients.contains(node.selectedCandidateItemId());
         return !node.ingredient().candidates().isEmpty()
                 && node.ingredient().candidates().stream().allMatch(ingredients::contains);
     }
@@ -95,7 +96,8 @@ public final class ExpandAllSession {
         List<RecipeKey> ancestors = selected == null ? List.of() : selected.ancestors();
         TerminalReason result = tree.selectAndExpand(node, recipe, ancestors, resolver);
         WishlistEntry rootEntry = rootEntries.get(node);
-        if (rootEntry != null && result == TerminalReason.NONE) rootEntry.selectRootRecipe(recipe);
+        if (result != TerminalReason.NONE) skipped.add(node.id());
+        else if (rootEntry != null) rootEntry.selectRootRecipe(recipe);
         pending.remove(node);
     }
 

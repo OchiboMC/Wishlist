@@ -36,13 +36,15 @@ public final class WishlistRepository {
         Files.createDirectories(directory);
         Path target = pathFor(wishlist.id());
         Path temp = directory.resolve(wishlist.id() + ".wlst.tmp");
-        try (OutputStream out = Files.newOutputStream(temp)) { codec.write(wishlist, out); }
         try {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            try (OutputStream out = Files.newOutputStream(temp)) { codec.write(wishlist, out); }
+            try {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
         } finally {
-            Files.deleteIfExists(temp);
+            if (Files.isRegularFile(temp)) Files.deleteIfExists(temp);
         }
     }
 
@@ -51,7 +53,7 @@ public final class WishlistRepository {
         List<Wishlist> result = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, "*.wlst")) {
             for (Path file : stream) {
-                try (InputStream in = Files.newInputStream(file)) { result.add(codec.read(in)); }
+                try (InputStream in = Files.newInputStream(file)) { result.add(readList(file, in)); }
             }
         }
         result.sort(Comparator.comparing(Wishlist::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Wishlist::id));
@@ -65,7 +67,7 @@ public final class WishlistRepository {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, "*.wlst")) {
             for (Path file : stream) {
                 try (InputStream in = Files.newInputStream(file)) {
-                    result.add(codec.read(in));
+                    result.add(readList(file, in));
                 } catch (Exception e) {
                     String name = null;
                     try (InputStream in = Files.newInputStream(file)) { name = codec.readName(in); }
@@ -80,8 +82,14 @@ public final class WishlistRepository {
         return new LoadBatch(List.copyOf(result), List.copyOf(errors));
     }
 
+    private Wishlist readList(Path file, InputStream in) throws IOException {
+        Wishlist list = codec.read(in);
+        if (!pathFor(list.id()).equals(file)) throw new IOException("Wishlist ID does not match filename");
+        return list;
+    }
+
     public Wishlist load(UUID id) throws IOException {
-        try (InputStream in = Files.newInputStream(pathFor(id))) { return codec.read(in); }
+        try (InputStream in = Files.newInputStream(pathFor(id))) { return readList(pathFor(id), in); }
     }
 
     public boolean delete(UUID id) throws IOException { return Files.deleteIfExists(pathFor(id)); }

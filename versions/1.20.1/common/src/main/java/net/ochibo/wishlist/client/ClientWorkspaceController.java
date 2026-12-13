@@ -17,8 +17,7 @@ import net.ochibo.wishlist.core.model.WishlistEntry;
 import net.ochibo.wishlist.core.persistence.ClientWorldKey;
 import net.ochibo.wishlist.core.persistence.WishlistRepository;
 import net.ochibo.wishlist.core.persistence.WishlistStorageLocator;
-import net.ochibo.wishlist.core.persistence.WorkspaceState;
-import net.ochibo.wishlist.core.persistence.WorkspaceStateRepository;
+import net.ochibo.wishlist.core.persistence.WorkspaceStorage;
 import net.ochibo.wishlist.core.recipe.CompositeRecipeResolver;
 import net.ochibo.wishlist.core.recipe.CachingRecipeResolver;
 import net.ochibo.wishlist.core.recipe.RecipeResolver;
@@ -38,7 +37,6 @@ import net.ochibo.wishlist.platform.WishlistPlatform;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -71,7 +69,7 @@ public final class ClientWorkspaceController {
     private final MinecraftIngredientsLoader ingredientsLoader = new MinecraftIngredientsLoader();
     private ClientWorldKey loadedKey;
     private WishlistRepository repository;
-    private WorkspaceStateRepository stateRepository;
+    private WorkspaceStorage storage;
     private WishlistWorkspace workspace = new WishlistWorkspace(List.of());
     private MinecraftRecipeResolver nativeResolver;
     private RecipeResolver resolver;
@@ -98,36 +96,15 @@ public final class ClientWorkspaceController {
         loadedKey = key;
         var listDirectory = WishlistStorageLocator.listDirectory(WishlistPlatform.configDirectory(), key);
         repository = new WishlistRepository(listDirectory);
-        stateRepository = new WorkspaceStateRepository(listDirectory.getParent().resolve("workspace.wstate"));
-        List<WishlistRepository.LoadError> errors = new ArrayList<>();
-        try {
-            WishlistRepository.LoadBatch batch = repository.loadAllTolerant();
-            errors.addAll(batch.errors());
-            workspace = new WishlistWorkspace(batch.wishlists());
-        } catch (IOException e) {
-            errors.add(new WishlistRepository.LoadError(repository.directory(), e.toString()));
-            workspace = new WishlistWorkspace(List.of());
-        }
-        if (workspace.wishlists().isEmpty()) {
-            Wishlist first = workspace.create(defaultWishlistName());
-            save(first);
-        }
-        try {
-            completedMaterials.clear();
-            completedMaterialsSnapshot = null;
-            stateRepository.load().ifPresent(state -> {
-                if (workspace.find(state.activeId()).isPresent()) workspace.setActive(state.activeId());
-                workspace.setCombinedSelection(state.combinedSelection());
-                completedMaterials.addAll(state.completedMaterials());
-            });
-        } catch (IOException e) {
-            errors.add(new WishlistRepository.LoadError(listDirectory.getParent().resolve("workspace.wstate"), e.toString()));
-        }
-        loadErrors = List.copyOf(errors);
-        for (WishlistRepository.LoadError error : loadErrors) {
-            if (error.file().toString().endsWith(".wlst")) WishlistToasts.loadFailed(error.wishlistName());
-        }
-        saveWorkspaceState();
+        storage = WorkspaceStorage.load(repository, defaultWishlistName(),
+                (list, file) -> list, keyValue -> keyValue, file -> {});
+        workspace = storage.workspace();
+        completedMaterials.clear();
+        completedMaterials.addAll(storage.completed());
+        completedMaterialsSnapshot = null;
+        loadErrors = storage.errors();
+        for (var error : loadErrors) WishlistToasts.loadFailed(error.wishlistName());
+        if (loadErrors.isEmpty()) saveWorkspaceState();
         rebuildResolvers(mc);
         ResourceManager raw = mc.getSingleplayerServer() == null ? null : mc.getSingleplayerServer().getResourceManager();
         ingredients = ingredientsLoader.load(raw);
@@ -143,7 +120,7 @@ public final class ClientWorkspaceController {
         resolver = null;
         nativeResolver = null;
         repository = null;
-        stateRepository = null;
+        storage = null;
         pendingSelection = null;
         autoQueue.clear();
         completedMaterials.clear();
@@ -181,7 +158,8 @@ public final class ClientWorkspaceController {
         try {
             if (repository != null) repository.delete(id);
         } catch (IOException e) {
-            throw new IllegalStateException("Failed to delete wishlist " + id, e);
+            WishlistToasts.saveFailed();
+            return;
         }
         workspace.remove(id);
         if (workspace.wishlists().isEmpty()) {
@@ -297,8 +275,7 @@ public final class ClientWorkspaceController {
         ensureLoaded();
         Wishlist wishlist = workspace.find(wishlistId).orElseThrow();
         WishlistEntry entry = wishlist.entries().stream().filter(e -> e.id().equals(entryId)).findFirst().orElseThrow();
-        entry.setRequestedCount(requested);
-        if (!entry.completed()) entry.setCraftedCount(crafted);
+        entry.setProgress(requested, crafted);
         wishlist.touch();
         save(wishlist);
     }
@@ -307,8 +284,8 @@ public final class ClientWorkspaceController {
         ensureLoaded();
         RecipeNode node = locateNode(wishlistId, nodeId).orElseThrow().node;
         var quantity = materialCalculation().nodeQuantities().get(nodeId);
-        long required = quantity == null ? 0 : quantity.required();
-        node.setCraftedCount(crafted, required);
+        if (quantity == null) return;
+        node.setCraftedCount(crafted, quantity.required());
         touchAndSave(wishlistId);
     }
 
@@ -318,13 +295,8 @@ public final class ClientWorkspaceController {
         if (resolver == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        InventorySnapshot inventory = inventorySource.snapshot(mc.player);
-        String outputId = StackResolver.id(result);
-        for (Wishlist wishlist : workspace.wishlists()) {
-            Map<UUID, net.ochibo.wishlist.core.material.NodeQuantity> quantities =
-                    new MaterialCalculator(resolver).calculate(List.of(wishlist), inventory).nodeQuantities();
-            if (CraftProgressRecorder.record(wishlist, quantities, outputId, craftedAmount)) save(wishlist);
-        }
+        CraftProgressRecorder.recordSelected(workspace, resolver, StackResolver.id(result), craftedAmount)
+                .forEach(this::save);
     }
 
     public void removeEntry(UUID wishlistId, UUID entryId) {
@@ -373,31 +345,7 @@ public final class ClientWorkspaceController {
         List<Wishlist> selected = workspace.selectedWishlists();
         ResolverStamp sources = new ResolverStamp(resolver, RecipeViewerRouter.jeiRecipeResolver().orElse(null),
                 RecipeViewerRouter.emiRecipeResolver().orElse(null));
-        return calculationCache.get(selected, inventory, sources, () -> calculateMaterials(selected, inventory));
-    }
-
-    private MaterialCalculation calculateMaterials(List<Wishlist> selected, InventorySnapshot inventory) {
-        MaterialCalculation calculation = new MaterialCalculator(resolver).calculate(selected, inventory);
-        for (Wishlist wishlist : selected) {
-            boolean changed = false;
-            for (WishlistEntry entry : wishlist.entries()) {
-                for (RecipeNode node : entry.children()) changed |= clampCraftedToCalculated(node, calculation);
-            }
-            if (changed) {
-                wishlist.touch();
-                save(wishlist);
-            }
-        }
-        return calculation;
-    }
-
-    private boolean clampCraftedToCalculated(RecipeNode node, MaterialCalculation calculation) {
-        var quantity = calculation.nodeQuantities().get(node.id());
-        long required = quantity == null ? 0 : quantity.required();
-        boolean changed = node.craftedCount() > required;
-        if (changed) node.setCraftedCount(required, required);
-        for (RecipeNode child : node.children()) changed |= clampCraftedToCalculated(child, calculation);
-        return changed;
+        return calculationCache.get(selected, inventory, sources, () -> MaterialCalculator.forDisplay(resolver).calculate(selected, inventory));
     }
 
     public boolean isMaterialCompleted(MaterialSummaryRow row) {
@@ -574,7 +522,8 @@ public final class ClientWorkspaceController {
             List<ExpandAllSession.PendingSelection> pending = context.session.pendingSelections();
             if (!pending.isEmpty()) {
                 ExpandAllSession.PendingSelection p = pending.get(0);
-                String target = p.node().ingredient().candidates().isEmpty() ? null : p.node().ingredient().candidates().get(0);
+                String target = p.node().selectedCandidateItemId();
+                if (target == null) target = p.node().ingredient().candidates().get(0);
                 pendingSelection = new SelectionRequest(context.wishlistId, p.node(), p.ancestors(), true, SelectionMode.EXPAND, target);
                 return Optional.of(pendingSelection);
             }
@@ -628,12 +577,9 @@ public final class ClientWorkspaceController {
     }
 
     private void saveWorkspaceState() {
-        if (stateRepository == null) return;
-        Optional<Wishlist> active = workspace.active();
-        if (active.isEmpty()) return;
+        if (storage == null) return;
         try {
-            stateRepository.save(new WorkspaceState(active.orElseThrow().id(), workspace.combinedSelection(),
-                    List.copyOf(completedMaterials)));
+            storage.saveState(completedMaterials);
         } catch (IOException e) {
             WishlistToasts.saveFailed();
         }

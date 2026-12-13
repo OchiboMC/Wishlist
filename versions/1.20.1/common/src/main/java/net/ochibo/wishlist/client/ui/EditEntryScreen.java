@@ -88,6 +88,7 @@ public final class EditEntryScreen extends Screen {
     }
 
     private void save() {
+        if ((!branch && desired.incomplete()) || crafted.incomplete()) return;
         long requested = branch ? branchRequired : desired.current();
         long completed = Math.min(crafted.current(), requested);
         ClientWorkspaceController controller = ClientWorkspaceController.get();
@@ -129,6 +130,16 @@ public final class EditEntryScreen extends Screen {
             this.direct = initial > 64;
         }
 
+        private boolean incomplete() {
+            if (!direct || box == null) return false;
+            try {
+                Long.parseLong(box.getValue());
+                return false;
+            } catch (NumberFormatException invalid) {
+                return true;
+            }
+        }
+
         private long current() {
             if (!direct || box == null) return value;
             if (box.getValue().isEmpty()) return 0;
@@ -140,8 +151,6 @@ public final class EditEntryScreen extends Screen {
             if (this != desired || crafted == null) return;
             if (crafted.slider != null && crafted.slider.active)
                 crafted.slider.setMaximum(Math.min(64, current()));
-            if (crafted.direct && crafted.box != null && crafted.current() > current())
-                crafted.box.setValue(Long.toString(current()));
         }
 
         private void add(int x, int y, long requested, boolean enabled) {
@@ -160,19 +169,16 @@ public final class EditEntryScreen extends Screen {
             if (direct) {
                 slider = null;
                 box = new EditBox(font, x + 22, y, 168, 20, Component.translatable(label));
-                box.setFilter(s -> s.isEmpty() || s.chars().allMatch(Character::isDigit));
-                box.setMaxLength(18);
-                box.setValue(Long.toString(Math.min(value, label.equals("screen.wishlist.desired_count") ? Long.MAX_VALUE : requested)));
+                box.setFilter(s -> s.isEmpty() || s.chars().allMatch(Character::isDigit) && (s.length() < 19 || s.compareTo(Long.toString(Long.MAX_VALUE)) <= 0));
+                box.setMaxLength(19);
+                box.setValue(Long.toString(value));
                 box.setEditable(enabled);
                 box.setResponder(text -> {
                     if (this == desired) onChanged();
-                    else if (enabled && current() > (branch ? branchRequired : desired.current()))
-                        box.setValue(Long.toString(branch ? branchRequired : desired.current()));
                 });
                 addRenderableWidget(box);
             } else {
                 box = null;
-                if (enabled) value = Math.min(value, max);
                 slider = new CountSlider(x + 22, y, 168, max, Math.min(value, max), label, this);
                 slider.active = enabled;
                 if (!enabled) slider.setMessage(Component.translatable(label).append(": " + value));
@@ -196,10 +202,10 @@ public final class EditEntryScreen extends Screen {
 
         private long count() { return Math.round(value * max); }
         private void setMaximum(long maximum) {
-            long current = count();
+            // Temporary limits while typing must not overwrite the user's progress.
+            // Only moving the slider changes the draft. Saving clamps the final count.
             max = maximum;
-            control.value = Math.min(current, max);
-            value = max == 0 ? 0 : (double) control.value / max;
+            value = max == 0 ? 0 : (double) Math.min(control.value, max) / max;
             updateMessage();
         }
         @Override protected void updateMessage() { setMessage(Component.translatable(label).append(": " + count())); }

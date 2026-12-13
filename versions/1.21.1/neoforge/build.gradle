@@ -1,0 +1,33 @@
+plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.148' }
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+    archiveVersion = "${mod_version}+neoforge${minecraft_version}"
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+sourceSets.main.java { srcDir '../../../core/src/main/java'; srcDir '../common/src/main/java' }
+sourceSets.main.resources.srcDir '../../../core/src/main/resources'
+sourceSets.main.resources.srcDir '../common/src/main/resources'
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+repositories {
+    maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://repo.sleeping.town/' }
+    maven { url = 'https://maven.createmod.net' }
+    maven { url = 'https://maven.ithundxr.dev/mirror' }
+    maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
+    mavenCentral()
+}
+neoForge { version = neo_version; runs { client { client() } }; mods { wishlist { sourceSet sourceSets.main } } }
+dependencies {
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    if (providers.gradleProperty('withJei').map { it.toBoolean() }.getOrElse(true)) { runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}" }
+    compileOnly "dev.emi:emi-neoforge:${emi_version}"
+    if (providers.gradleProperty('withEmi').map { it.toBoolean() }.getOrElse(true)) { runtimeOnly "dev.emi:emi-neoforge:${emi_version}" }
+    compileOnly('com.simibubi.create:create-1.21.1:6.0.10-281:slim') { transitive = false }
+    if (providers.gradleProperty('withCreate').map { it.toBoolean() }.getOrElse(false)) {
+        runtimeOnly('maven.modrinth:create:UjX6dr61') { transitive = false }
+    }
+}
+processResources { filesMatching('META-INF/*.toml') { expand mod_id: mod_id, mod_name: mod_name, mod_version: mod_version } }

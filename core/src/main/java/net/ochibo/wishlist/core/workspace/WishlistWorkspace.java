@@ -48,7 +48,8 @@ public final class WishlistWorkspace {
         boolean removed = wishlists.removeIf(w -> w.id().equals(id));
         combinedSelection.remove(id);
         if (removed && Objects.equals(activeId, id)) {
-            activeId = wishlists.isEmpty() ? null : wishlists.get(Math.max(0, wishlists.size() - 1)).id();
+            activeId = !combinedSelection.isEmpty() ? combinedSelection.iterator().next()
+                    : wishlists.isEmpty() ? null : wishlists.get(wishlists.size() - 1).id();
         }
         return removed;
     }

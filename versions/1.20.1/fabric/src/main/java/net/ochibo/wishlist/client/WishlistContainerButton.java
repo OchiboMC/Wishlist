@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.GuiGraphics;
 import net.ochibo.wishlist.WishlistMod;
 import net.ochibo.wishlist.client.ui.WishlistScreen;
-import net.ochibo.wishlist.client.ui.UiClickSound;
+import net.ochibo.wishlist.client.ui.UISounds;
 import java.util.List;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
@@ -65,7 +65,7 @@ public final class WishlistContainerButton {
         if (button != 0) return false;
         var pos = getPosition(screen);
         if (pos == null || !inside(pos, mouseX, mouseY)) return false;
-        UiClickSound.play();
+        UISounds.playClick();
         Minecraft.getInstance().setScreen(new WishlistScreen(screen));
         return true;
     }

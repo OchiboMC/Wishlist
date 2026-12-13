@@ -91,9 +91,8 @@ public final class ContainerHighlightOverlay {
             event.getGuiGraphics().pose().translate(0, 0, 350);
             event.getGuiGraphics().fill(x - 1, y - 1, x + 17, y + 17,
                     status == ContainerHighlightPlan.Status.ENOUGH ? enough : shortfall);
-            event.getGuiGraphics().drawString(mc.font,
-                    status == ContainerHighlightPlan.Status.ENOUGH ? "✓" : "!",
-                    x + 1, y + 1, 0xFFFFFFFF, true);
+            if (status == ContainerHighlightPlan.Status.SHORT) event.getGuiGraphics().drawString(mc.font,
+                    "!", x + 1, y + 1, 0xFFFFFFFF, true);
             event.getGuiGraphics().pose().popPose();
         }
     }

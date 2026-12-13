@@ -44,7 +44,8 @@ public final class Wishlist {
 
     public WishlistEntry addEntry(WishlistEntry incoming) {
         for (WishlistEntry existing : entries) {
-            if (existing.outputItemId().equals(incoming.outputItemId()) && existing.rootRecipe().equals(incoming.rootRecipe())) {
+            if (existing.outputItemId().equals(incoming.outputItemId()) && existing.rootRecipe().equals(incoming.rootRecipe())
+                    && incoming.requestedCount() <= Long.MAX_VALUE - existing.requestedCount()) {
                 existing.addRequestedCount(incoming.requestedCount());
                 touch();
                 return existing;

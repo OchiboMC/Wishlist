@@ -29,6 +29,23 @@ public final class ResolvedRecipe {
         return new ResolvedRecipe(key, outputItemId, outputCount, ingredients, true, "", false);
     }
 
+    // Client recipe-book display indices are session-local. Persist the yield and a
+    // content identity alongside the ingredient snapshot already stored in WLST.
+    static final String DISPLAY_PREFIX = "wishlist:display/";
+    public static ResolvedRecipe display(String output, long count, List<IngredientChoice> ingredients) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            for (IngredientChoice ingredient : ingredients) {
+                digest.update((ingredient.count() + ":" + ingredient.signature() + "\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            String hash = java.util.HexFormat.of().formatHex(digest.digest());
+            return supported(new RecipeKey(DISPLAY_PREFIX + count + "/" + hash), output, count, ingredients);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     public static ResolvedRecipe unsupported(RecipeKey key, String outputItemId, long outputCount, String reason) {
         return new ResolvedRecipe(key, outputItemId, outputCount, List.of(), false, reason, true);
     }

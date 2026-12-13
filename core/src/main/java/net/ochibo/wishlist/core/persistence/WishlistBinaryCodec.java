@@ -2,6 +2,7 @@ package net.ochibo.wishlist.core.persistence;
 
 import net.ochibo.wishlist.core.model.IngredientChoice;
 import net.ochibo.wishlist.core.model.RecipeKey;
+import net.ochibo.wishlist.core.model.ResourceIdentity;
 import net.ochibo.wishlist.core.model.Wishlist;
 import net.ochibo.wishlist.core.model.WishlistEntry;
 import net.ochibo.wishlist.core.tree.RecipeNode;
@@ -15,8 +16,11 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
@@ -55,7 +59,8 @@ public final class WishlistBinaryCodec {
         long updated = in.readLong();
         int count = readBoundedSize(in, MAX_ENTRIES, "entries");
         List<WishlistEntry> entries = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) entries.add(readEntry(in, version));
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < count; i++) entries.add(readEntry(in, version, seen));
         return Wishlist.restore(id, name, created, updated, entries);
     }
 
@@ -82,9 +87,10 @@ public final class WishlistBinaryCodec {
         for (RecipeNode node : entry.children()) writeNode(out, node, 0);
     }
 
-    private WishlistEntry readEntry(DataInputStream in, int version) throws IOException {
+    private WishlistEntry readEntry(DataInputStream in, int version, Set<UUID> seen) throws IOException {
         UUID id = readUuid(in);
-        String output = readString(in);
+        if (!seen.add(id)) throw new IOException("Duplicate entry ID: " + id);
+        String output = readIdentity(in);
         long requested = in.readLong();
         if (requested < 0) throw new IOException("Invalid requested count: " + requested);
         RecipeKey root = new RecipeKey(readString(in));
@@ -93,7 +99,7 @@ public final class WishlistBinaryCodec {
         if (crafted < 0 || crafted > requested) throw new IOException("Invalid crafted count: " + crafted);
         int childCount = readBoundedSize(in, MAX_CHILDREN, "entry children");
         List<RecipeNode> children = new ArrayList<>(childCount);
-        for (int i = 0; i < childCount; i++) children.add(readNode(in, 0, version));
+        for (int i = 0; i < childCount; i++) children.add(readNode(in, 0, version, seen));
         return WishlistEntry.restore(id, output, requested, root, children, completed, crafted);
     }
 
@@ -112,13 +118,19 @@ public final class WishlistBinaryCodec {
         for (RecipeNode child : node.children()) writeNode(out, child, depth + 1);
     }
 
-    private RecipeNode readNode(DataInputStream in, int depth, int version) throws IOException {
+    private RecipeNode readNode(DataInputStream in, int depth, int version, Set<UUID> seen) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Tree depth exceeds " + MAX_DEPTH);
         UUID id = readUuid(in);
+        if (!seen.add(id)) throw new IOException("Duplicate node ID: " + id);
         IngredientChoice ingredient = readIngredient(in);
         RecipeKey selected = in.readBoolean() ? new RecipeKey(readString(in)) : null;
-        String selectedCandidate = version >= 2 && in.readBoolean() ? readString(in) : null;
+        String selectedCandidate = version >= 2 && in.readBoolean() ? readIdentity(in) : null;
+        if (selectedCandidate != null && ingredient.candidates().stream()
+                .noneMatch(candidate -> ResourceIdentity.matches(candidate, selectedCandidate))) {
+            throw new IOException("Selected candidate does not belong to node " + id);
+        }
         boolean expanded = in.readBoolean();
+        if (expanded && selected == null) throw new IOException("Expanded node without recipe: " + id);
         int reasonOrdinal = in.readUnsignedByte();
         TerminalReason[] reasons = TerminalReason.values();
         if (reasonOrdinal >= reasons.length) throw new IOException("Invalid terminal reason: " + reasonOrdinal);
@@ -128,7 +140,7 @@ public final class WishlistBinaryCodec {
             throw new IOException("Invalid node progress");
         int count = readBoundedSize(in, MAX_CHILDREN, "node children");
         List<RecipeNode> children = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) children.add(readNode(in, depth + 1, version));
+        for (int i = 0; i < count; i++) children.add(readNode(in, depth + 1, version, seen));
         RecipeNode node = new RecipeNode(id, ingredient);
         node.restoreState(selected, selectedCandidate, expanded, reasons[reasonOrdinal], children);
         node.restoreProgress(crafted);
@@ -148,8 +160,18 @@ public final class WishlistBinaryCodec {
         if (count <= 0) throw new IOException("Invalid ingredient count: " + count);
         int candidateCount = readBoundedSize(in, MAX_CANDIDATES, "ingredient candidates");
         List<String> candidates = new ArrayList<>(candidateCount);
-        for (int i = 0; i < candidateCount; i++) candidates.add(readString(in));
+        for (int i = 0; i < candidateCount; i++) candidates.add(readIdentity(in));
         return new IngredientChoice(key, candidates, count);
+    }
+
+    private static String readIdentity(DataInputStream in) throws IOException {
+        String key = readString(in);
+        try {
+            ResourceIdentity.parse(key);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Malformed resource identity", invalid);
+        }
+        return key;
     }
 
     private static void writeUuid(DataOutputStream out, UUID id) throws IOException {
@@ -173,7 +195,7 @@ public final class WishlistBinaryCodec {
         if (length < 0 || length > MAX_STRING_BYTES) throw new IOException("Invalid string length: " + length);
         byte[] bytes = new byte[length];
         in.readFully(bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private static void writeBoundedSize(DataOutputStream out, int size, int max, String label) throws IOException {

@@ -30,6 +30,7 @@ public final class RecipeExpansionEngine {
 
     public RecipeExpansionDecision expand(RecipeExpansionRequest<?> request) {
         Objects.requireNonNull(request, "request");
+        if (!hasHandler(request.recipe().getClass())) return RecipeExpansionDecision.decline();
         CacheKey key = key(request);
         RecipeExpansionDecision cached = results.get(key);
         if (cached != null) return cached;
@@ -41,6 +42,10 @@ public final class RecipeExpansionEngine {
 
     public void invalidate() { results.clear(); dispatch.clear(); generation++; }
     public long generation() { return generation; }
+
+    public boolean hasHandler(Class<?> type) {
+        return !dispatch.computeIfAbsent(type, this::tiers).isEmpty();
+    }
 
     private RecipeExpansionDecision dispatch(RecipeExpansionRequest<?> request) {
         for (List<HandlerTable.Entry<?>> tier : dispatch.computeIfAbsent(request.recipe().getClass(), this::tiers)) {

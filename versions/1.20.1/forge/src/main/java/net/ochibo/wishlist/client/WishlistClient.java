@@ -49,7 +49,6 @@ public final class WishlistClient {
         modBus.addListener(WishlistClient::clientSetup);
         modBus.addListener(WishlistClient::registerKeys);
         modBus.addListener(WishlistHudOverlay::register);
-        MinecraftForge.EVENT_BUS.register(new ClientEvents());
         MinecraftForge.EVENT_BUS.register(new RecipeOverlayEvents());
         MinecraftForge.EVENT_BUS.register(new ContainerHighlightOverlay(HIGHLIGHT_CONTAINER));
         MinecraftForge.EVENT_BUS.register(new WishlistContainerButton());
@@ -58,7 +57,7 @@ public final class WishlistClient {
 
     private static void clientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            ClientRecipeExpansion.registerHandlers();
+            MinecraftForge.EVENT_BUS.register(new ClientEvents(WishlistMod.isLoaded("create")));
             if (WishlistMod.isLoaded("emi")) MinecraftForge.EVENT_BUS.register(new EmiRecipeOverlayFallback());
         });
     }
@@ -69,7 +68,20 @@ public final class WishlistClient {
         event.register(ADD_HOVERED);
     }
 
-    private static final class ClientEvents {
+    static final class ClientEvents {
+        private final boolean createLoaded;
+        private boolean registered;
+
+        ClientEvents(boolean createLoaded) { this.createLoaded = createLoaded; }
+
+        // Forge starts the game bus only after client setup has finished.
+        @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+        public void prepareRecipeHandlers(TickEvent.ClientTickEvent event) {
+            if (event.phase != TickEvent.Phase.START || registered) return;
+            registered = true;
+            ClientRecipeExpansion.registerHandlers(createLoaded);
+        }
+
         @SubscribeEvent
         public void addHovered(ScreenEvent.KeyPressed.Pre event) {
             if (!ADD_HOVERED.isActiveAndMatches(InputConstants.getKey(event.getKeyCode(), event.getScanCode()))) return;

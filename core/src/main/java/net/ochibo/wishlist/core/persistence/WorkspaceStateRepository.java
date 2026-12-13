@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 public final class WorkspaceStateRepository {
@@ -54,6 +55,7 @@ public final class WorkspaceStateRepository {
     }
 
     public void save(WorkspaceState state) throws IOException {
+        if (state.combinedSelection().size() > MAX_COMBINED) throw new IOException("Too many selected lists");
         Path parent = file.getParent();
         if (parent != null) Files.createDirectories(parent);
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -75,7 +77,7 @@ public final class WorkspaceStateRepository {
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {
-            Files.deleteIfExists(temp);
+            if (Files.isRegularFile(temp)) Files.deleteIfExists(temp);
         }
     }
 
@@ -93,7 +95,7 @@ public final class WorkspaceStateRepository {
         if (length < 0 || length > MAX_KEY_BYTES) throw new IOException("Invalid material key length: " + length);
         byte[] bytes = new byte[length];
         in.readFully(bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private static void writeString(DataOutputStream out, String value) throws IOException {

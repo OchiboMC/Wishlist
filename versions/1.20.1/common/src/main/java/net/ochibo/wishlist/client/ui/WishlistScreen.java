@@ -6,11 +6,9 @@ import net.ochibo.wishlist.client.WishlistClient;
 import net.ochibo.wishlist.client.config.WishlistClientConfig;
 import net.ochibo.wishlist.client.integration.RecipeViewerRouter;
 import net.ochibo.wishlist.core.material.MaterialCalculation;
-import net.ochibo.wishlist.core.material.MaterialCalculator;
 import net.ochibo.wishlist.core.material.MaterialSummaryRow;
 import net.ochibo.wishlist.core.material.MaterialVisibility;
 import net.ochibo.wishlist.core.material.NodeQuantity;
-import net.ochibo.wishlist.core.inventory.InventorySnapshot;
 import net.ochibo.wishlist.core.model.ResolvedRecipe;
 import net.ochibo.wishlist.core.model.RecipeKey;
 import net.ochibo.wishlist.core.recipe.TransferReadiness;
@@ -130,6 +128,7 @@ public final class WishlistScreen extends Screen {
     protected void init() {
         controller.ensureLoaded();
         treeSearchIndex.invalidate();
+        selectedEntryIds.clear();
         syncSelectionFromWorkspace();
         rebuildContents();
     }
@@ -355,6 +354,7 @@ public final class WishlistScreen extends Screen {
         } else {
             selectedWishlistIds.add(id);
         }
+        selectedEntryIds.clear();
         controller.setCombinedSelection(List.copyOf(selectedWishlistIds));
         if (selectedWishlistIds.contains(id)) {
             controller.setActive(id);
@@ -380,9 +380,7 @@ public final class WishlistScreen extends Screen {
             Wishlist wishlist = result.wishlist();
             WishlistEntry entry = result.entry();
             ResolvedRecipe root = rootRecipeCache.computeIfAbsent(entry, ignored ->
-                    entry.itemOnly() ? Optional.empty()
-                            : controller.resolver().findByKey(entry.rootRecipe(), entry.outputItemId())).orElse(null);
-            if (root == null && !entry.itemOnly()) continue;
+                    entry.resolve(controller.resolver())).orElse(null);
             hasVisibleRecipe = true;
             if (showListHeading && !wishlist.id().equals(previousWishlist)) {
                 textLines.add(new TextLine(8, y + 4,
@@ -393,7 +391,7 @@ public final class WishlistScreen extends Screen {
             previousWishlist = wishlist.id();
             String rootKey = "entry:" + entry.id();
             boolean completed = entry.completed();
-            if (!entry.itemOnly() && transferAvailable(entry.rootRecipe())) y += 18;
+            if (root != null && transferAvailable(entry.rootRecipe())) y += 18;
             long marked = Math.min(entry.requestedCount(), entry.craftedCount());
             TreeItemVisual rootNode = new TreeItemVisual(rootKey, ROOT_ITEM_X, y + 1,
                     List.of(entry.outputItemId()), entry.requestedCount() - marked, marked,
@@ -402,7 +400,7 @@ public final class WishlistScreen extends Screen {
             treeItems.add(rootNode);
             rootCheckboxes.add(new RootCheckboxVisual(ROOT_CHECKBOX_X,
                     y + 1 + (ICON_SIZE - CHECKBOX_SIZE) / 2, wishlist.id(), entry.id(), completed));
-            if (!entry.itemOnly()) addTransferButton(entry.rootRecipe(), ROOT_ITEM_X, y + 1);
+            if (root != null) addTransferButton(entry.rootRecipe(), ROOT_ITEM_X, y + 1);
             if (entry.itemOnly() && actionTouchesViewport(y) && hasRecipe(entry.outputItemId())) {
                 addSmallButton(Component.translatable("screen.wishlist.expand"), treeRight - 96, y, 42, () -> {
                     ClientWorkspaceController.SelectionRequest request =
@@ -430,7 +428,7 @@ public final class WishlistScreen extends Screen {
 
             if (entry.itemOnly()) {
                 // An item-only root is an unexpanded leaf in the materials list.
-            } else if (!root.supported()) {
+            } else if (root == null || !root.supported()) {
                 textLines.add(new TextLine(ROOT_ITEM_X + ICON_SIZE + 2, y + 4,
                         dimLabel(Component.translatable("screen.wishlist.unsupported")
                                 .withStyle(ChatFormatting.GRAY), completed),
@@ -965,17 +963,19 @@ public final class WishlistScreen extends Screen {
                 if (mouseX >= topButtonX(Scrollbar.TREE)
                         && mouseX < topButtonX(Scrollbar.TREE) + 12 && treeScroll > 0) {
                     treeScroll = 0;
+                    UISounds.playClick();
                     rebuildContents(false);
                     return true;
                 }
                 if (mouseX >= topButtonX(Scrollbar.MATERIALS)
                         && mouseX < topButtonX(Scrollbar.MATERIALS) + 12 && materialScroll > 0) {
+                    UISounds.playClick();
                     materialScroll = 0;
                     return true;
                 }
             }
             if (configLinkHovered(mouseX, mouseY)) {
-                UiClickSound.play();
+                UISounds.playClick();
                 Minecraft.getInstance().setScreen(new WishlistConfigScreen(this));
                 return true;
             }

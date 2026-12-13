@@ -1,0 +1,45 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.gradle.userdev' version '7.1.39'
+}
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+    archiveVersion = "${mod_version}+neoforge${minecraft_version}"
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+sourceSets.main {
+    java { srcDir '../../../core/src/main/java'; srcDir '../common/src/main/java' }
+    resources.srcDir '../../../core/src/main/resources'
+    resources.srcDir '../common/src/main/resources'
+}
+minecraft.accessTransformers.file file('src/main/resources/META-INF/accesstransformer.cfg')
+tasks.withType(net.neoforged.gradle.common.runtime.tasks.JavaSourceTransformer).configureEach {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+runs { client { modSource sourceSets.main; workingDirectory project.layout.projectDirectory.dir('run') } }
+repositories {
+    maven { url = 'https://maven.blamejared.com'; content { includeGroup 'mezz.jei' } }
+    maven { url = 'https://repo.sleeping.town/'; content { includeGroup 'dev.emi' } }
+    mavenCentral()
+}
+dependencies {
+    implementation "net.neoforged:neoforge:${neo_version}"
+    compileOnly "mezz.jei:jei-${jei_minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${jei_minecraft_version}-neoforge-api:${jei_version}"
+    if (providers.gradleProperty('withJei').map { it.toBoolean() }.getOrElse(true)) {
+        runtimeOnly "mezz.jei:jei-${jei_minecraft_version}-neoforge:${jei_version}"
+    }
+    compileOnly "dev.emi:emi-neoforge:${emi_version}"
+    if (providers.gradleProperty('withEmi').map { it.toBoolean() }.getOrElse(true)) {
+        runtimeOnly "dev.emi:emi-neoforge:${emi_version}"
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+processResources {
+    def props = [mod_id: mod_id, mod_name: mod_name, mod_version: mod_version]
+    inputs.properties props
+    filesMatching('META-INF/*.toml') { expand props }
+}

@@ -35,7 +35,7 @@ public final class WishlistClientConfig {
         HUD_MAX_ITEMS = builder
                 .comment("Maximum number of material rows shown in the HUD. Use 'all' to show every row.")
                 .translation("config.wishlist.hud.max_items")
-                .defineInList("maxItems", "5", HUD_LIMIT_VALUES);
+                .define("maxItems", "5", value -> value instanceof String && HUD_LIMIT_VALUES.contains(value));
         HUD_SCALE_PERCENT = builder
                 .comment("Wishlist HUD size in percent.")
                 .translation("config.wishlist.hud.scale")

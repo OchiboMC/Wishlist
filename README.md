@@ -8,7 +8,7 @@ This mod only needs to be installed on the client. Recipe viewers (JEI / EMI) ar
 
 | Target | Status | Requirements |
 |---|---|---|
-| Forge 1.19.2 | WIP | Java 17, Forge 43.5.2+ (Optional: JEI 11.81.0.1103 with Mezz Config 0.7.1, EMI 1.1.22, Create 0.5.1.i) |
+| Forge 1.19.2 | Released | Java 17, Forge 43.5.2+ (Optional: JEI 11.81.0.1103 with Mezz Config 0.7.1, EMI 1.1.22, Create 0.5.1.i) |
 | Fabric 1.20.1 | Released | Java 17, Fabric Loader 0.17.2+, Fabric API 0.92.6+1.20.1 (Optional: JEI 15.49.0.189, EMI 1.1.24+1.20.1) |
 | Forge 1.20.1 | Released | Java 17, Forge 47.4.23+ (Optional: JEI 15.56.0.205, EMI 1.1.24) |
 | Fabric 1.20.2 | Released | Java 17, Fabric Loader 0.17.2+, Fabric API 0.89.1+1.20.2 (Optional: JEI 16.0.0.2, EMI 1.1.22+1.20.2) |
@@ -25,12 +25,12 @@ This mod only needs to be installed on the client. Recipe viewers (JEI / EMI) ar
 | Fabric 1.21.1 | Released | Java 21, Fabric Loader 0.17.2+, Fabric API 0.116.7+1.21.1 (Optional: JEI 19.27.0.336, EMI 1.1.22+1.21.1) |
 | Forge 1.21.1 | Released | Java 21, Forge 52.1.0+ (Optional: JEI 19.27.0.336) |
 | NeoForge 1.21.1 | Released | Java 21, NeoForge 21.1.256+ (Optional: JEI 19.27.0.336, EMI 1.1.22+1.21.1) |
-| Fabric 1.21.11 | WIP | Java 21, Fabric Loader 0.19.4+, Fabric API 0.141.6+1.21.11 (Optional: JEI 27.48.0.107) |
-| NeoForge 1.21.11 | WIP | Java 21, NeoForge 21.11.45+ (Optional: JEI 27.48.0.107) |
-| Fabric 26.2 | WIP | Java 25, Fabric Loader 0.19.4+, Fabric API 0.158.0+26.2 (Optional: JEI 30.42.0.237) |
-| NeoForge 26.2 | WIP | Java 25, NeoForge 26.2.0.69+ (Optional: JEI 30.42.0.237) |
+| Fabric 1.21.11 | Released | Java 21, Fabric Loader 0.19.4+, Fabric API 0.141.6+1.21.11 (Optional: JEI 27.48.0.107) |
+| NeoForge 1.21.11 | Released | Java 21, NeoForge 21.11.45+ (Optional: JEI 27.48.0.107) |
+| Fabric 26.2 | Released | Java 25, Fabric Loader 0.19.4+, Fabric API 0.158.0+26.2 (Optional: JEI 30.42.0.237) |
+| NeoForge 26.2 | Released | Java 25, NeoForge 26.2.0.69+ (Optional: JEI 30.42.0.237) |
 
-> **Status Legend:** `Released` = available / ready, `WIP` = under verification or in progress, `Planned` = planned for future support, `On Hold` = paused due to upstream API limitations.
+> **Status Legend:** `Released` = available / ready, `Planned` = planned for future support, `On Hold` = paused due to upstream API limitations.
 
 ## Installation
 
